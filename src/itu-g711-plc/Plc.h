@@ -19,6 +19,10 @@
 
 #include <cstdint>
 
+#ifndef PLC_MAX_SAMPLE_RATE
+#define PLC_MAX_SAMPLE_RATE 48000
+#endif
+
 namespace kc1fsz {
 
 /**
@@ -26,7 +30,13 @@ namespace kc1fsz {
  * method. 
  * 
  * At the present time this implementation assumes 16 bit signed
- * PCM, and 10ms frame size. Only 8k and 16k sample rates are supported.
+ * PCM, and 10ms frame size. 8k, 16k and 48k sample rates are supported.
+ * All of the time constants of the algorithm are the same at each rate
+ * (they are defined for 8k and scaled).
+ *
+ * The work areas are sized for the largest rate, PLC_MAX_SAMPLE_RATE. 
+ * Memory-constrained builds can define this as 8000 or 16000 to shrink 
+ * the object (about 10K at 48k, 3.4K at 16k).
  */
 class Plc {
 public:
@@ -72,10 +82,10 @@ public:
 private:
 
     // These constants are used to pre-allocate the largest possible work 
-    // ares. They have been scaled assuming a maximum sample rate of 16K.
+    // areas, scaled from 8K to the maximum sample rate.
     //
     // IMPORTANT: Must be evenly divisible by 4.
-    static const unsigned MAX_PITCH_PERIOD_LEN = 120 * 2;
+    static const unsigned MAX_PITCH_PERIOD_LEN = 120 * (PLC_MAX_SAMPLE_RATE / 8000);
     static const unsigned MAX_HIST_BUF_LEN = MAX_PITCH_PERIOD_LEN * 3.25;
 
     /**
@@ -123,7 +133,7 @@ private:
     // The number of wavelengths in the synthesis. This depends 
     // on how many erasures have happened so far.
     unsigned _pitchWaveCount = 1;
-    // The number of samples in each 10ms block at 8kHz
+    // The number of samples in each 10ms block
     unsigned _frameLen;
     // The period of a 66 Hz pitch - the lowest fundamental
     // we will track.
@@ -139,8 +149,12 @@ private:
     // The length of the correlation period used when searching for the pitch
     unsigned corrLen;
     const float minPower = 250;
-    // The first search is coarse to save time
+    // The first search is coarse to save time. This is 2 samples at 8K
+    // (the G.711 Appendix I 2:1 decimation), scaled for the rate.
     unsigned _firstSearchStep;
+    // How much longer the fade back to real audio gets for each erasure
+    // after the first: 4ms.
+    unsigned _fadeStepLen;
     // The pitch buffer is long enough for three complete cycles
     // at the lowest pitch frequency.
     unsigned _pitchBufLen;

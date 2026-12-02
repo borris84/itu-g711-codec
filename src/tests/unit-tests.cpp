@@ -50,6 +50,7 @@ void test_1() {
 void test_2() {
     
     Plc plc;
+    plc.setSampleRate(8000);
 
     float sampleRate = 8000;
     float f = 85;
@@ -90,6 +91,7 @@ void test_2() {
 static void test_3() {
 
     Plc plc;
+    plc.setSampleRate(8000);
 
     float sampleRate = 8000;
     float f = 85;
@@ -129,6 +131,7 @@ static void test_3() {
 static void test_4() {
 
     Plc plc;
+    plc.setSampleRate(8000);
 
     float sampleRate = 8000;
     unsigned frameCount = 8;

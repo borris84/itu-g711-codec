@@ -29,25 +29,26 @@ using namespace std;
 namespace kc1fsz {
 
 void Plc::setSampleRate(unsigned hz) {
-    assert(hz == 8000 || hz == 16000);
+    assert(hz == 8000 || hz == 16000 || hz == 48000);
+    assert(hz <= PLC_MAX_SAMPLE_RATE);
     sampleRate = hz;
-    if (hz == 8000) {
-        _frameLen = 80;
-        pitchPeriodMax = 120; 
-        pitchPeriodMin = 40; 
-        _histBufLen = 390;
-        _pitchBufLen = 390;
-        corrLen = 160;
-        _firstSearchStep = 2;
-    } else {
-        _frameLen = 80 * 2;
-        pitchPeriodMax = 120 * 2; 
-        pitchPeriodMin = 40 * 2; 
-        _histBufLen = 390 * 2;
-        _pitchBufLen = 390 * 2;
-        corrLen = 160 * 2;
-        _firstSearchStep = 4;
-    }
+    // Everything is defined at 8K and scaled
+    const unsigned k = hz / 8000;
+    // 10ms
+    _frameLen = 80 * k;
+    // 66 Hz
+    pitchPeriodMax = 120 * k; 
+    // 200 Hz
+    pitchPeriodMin = 40 * k; 
+    // 48.75ms (3.25 maximum pitch periods)
+    _histBufLen = 390 * k;
+    _pitchBufLen = 390 * k;
+    // 20ms
+    corrLen = 160 * k;
+    _firstSearchStep = 2 * k;
+    // 4ms
+    _fadeStepLen = 32 * k;
+    // 3.75ms
     _outputLag = (pitchPeriodMax / 4);
     _blendCoefLen = _frameLen - _outputLag; 
     reset();
@@ -82,10 +83,10 @@ void Plc::goodFrame(const int16_t* inFrame, int16_t* outFrame,
 
         // After the lag period we fade from the synthetic data
         // over to the real data. The length of this period is 1/4
-        // wavelength for the first 10m erasure and 4ms (32 samples)
+        // wavelength for the first 10m erasure and 4ms (32 samples at 8K)
         // for each additional erasure, not to exceed the length 
         // of the frame.
-        unsigned fadeLen = _quarterPitchWavelen + 32 * (_erasureCount - 1);
+        unsigned fadeLen = _quarterPitchWavelen + _fadeStepLen * (_erasureCount - 1);
         // Make sure the fade doesn't extend past this frame. And
         // remember that we've already used _outputLag from the frame.
         fadeLen = std::min(fadeLen, _frameLen - _outputLag);
@@ -93,8 +94,9 @@ void Plc::goodFrame(const int16_t* inFrame, int16_t* outFrame,
         // Build the blend coefficients. Using a Hamming window here,
         // but a triangle could be used if there are efficiency 
         // concerns.
-        // NOTE: This is sized large enough for the 16K case
-        const unsigned MAX_BLEND_SIZE = 100;
+        // NOTE: The fade is limited to the rest of the frame after the 
+        // lag: 10ms - 3.75ms, 50 samples at 8K.
+        const unsigned MAX_BLEND_SIZE = 50 * (PLC_MAX_SAMPLE_RATE / 8000);
         float blendCoef[MAX_BLEND_SIZE];
         for (unsigned j = 0; j < fadeLen; j++) {
             float frac = (float)j / (float)fadeLen;
@@ -241,10 +243,12 @@ void Plc::_computePitchPeriod() {
         }
     }
     
-    // Fine tuning does exactly the same thing, but just focuses on three taps 
-    // around the best match from the coarse search.
-    tapOffsetLow = std::max((int)bestOffset - 1, (int)pitchPeriodMin);
-    tapOffsetHigh = std::min((int)bestOffset + 1, (int)pitchPeriodMax);
+    // Fine tuning does exactly the same thing, but just focuses on the taps 
+    // around the best match from the coarse search: half a coarse step
+    // each way (one tap at 8K, more at higher rates).
+    const int fineRange = std::max(1, (int)_firstSearchStep / 2);
+    tapOffsetLow = std::max((int)bestOffset - fineRange, (int)pitchPeriodMin);
+    tapOffsetHigh = std::min((int)bestOffset + fineRange, (int)pitchPeriodMax);
     step = 1;
     // We start from scratch since the step size is different
     bestOffset = tapOffsetHigh;

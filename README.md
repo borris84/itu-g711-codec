@@ -36,10 +36,18 @@ improve the quality of digital/packetized voice applications by
 network packets. The G.711 standard is a fairly simple
 time-domain algorithm.
 
-The implementation is hard-coded to work on 16-bit PCM audio 
-sampled at 8 kHz with a 10ms (80 sample) frame size. This is
-easily used in 20ms frame systems by calling the goodFrame()
-and badFrame() functions twice for each 20ms audio frame.
+The implementation works on 16-bit PCM audio with a 10ms frame
+size, sampled at 8 kHz (80 samples), 16 kHz (160 samples) or 48 kHz 
+(480 samples); call setSampleRate() first. The algorithm's time 
+constants are defined at 8 kHz and scaled, so it behaves the same at 
+each rate. This is easily used in 20ms frame systems by calling the 
+goodFrame() and badFrame() functions twice for each 20ms audio frame.
+
+The work areas are sized for 48 kHz (about 10 KB per instance). 
+Memory-constrained builds can define PLC_MAX_SAMPLE_RATE as 8000 or 
+16000 to make them smaller.
+
+`plc-tests` is a self-checking test at all three rates.
 
 This would be a good fit for 8 kHz applications like EchoLink or [AllStarLink](https://www.allstarlink.org/).
 
@@ -92,6 +100,7 @@ int main(int,const char**) {
     // Instantiate the PLC. There is state maintained
     // between calls.
     Plc plc;
+    plc.setSampleRate(8000);
 
     float sampleRate = 8000;
     float f = 85;

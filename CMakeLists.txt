@@ -11,6 +11,12 @@ add_executable(unit-test
 )
 target_include_directories(unit-test PRIVATE src)
 
+add_executable(plc-tests
+  src/tests/plc-tests.cpp
+  src/Plc.cpp
+)
+target_include_directories(plc-tests PRIVATE src)
+
 add_executable(demo-1
   src/tests/demo-1.cpp
   src/Plc.cpp
